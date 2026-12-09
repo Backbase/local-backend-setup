@@ -14,7 +14,8 @@ Reference service: [baas-devops-bootcamp/exchange-integration](https://github.co
 | 2 | Custom integration via **bank-api-proxy** (or similar) on k8s — no direct Core Bank from the app | **Tested** — port-forward the proxy like any other dep |
 | 3 | Custom integration with **direct Core Bank API**, reachable from the laptop (e.g. Backbase VPN) | **Tested** — only BB platform deps need port-forward |
 | 4 | Custom integration with **direct Core Bank API**, reachable **only from k8s** (not from laptop) | **Not solved yet** — needs an in-cluster proxy/tunnel pattern |
-| 5 | Custom service with a **database** (local Liquibase DB or remote env DB) | **Tested** — `--db local` or `--db remote` |
+| 5 | Custom service with a **database** (e.g. retail onboarding) — local Liquibase DB or remote env DB | **Tested** — `--db local` or `--db remote` |
+| 6 | Custom integration / custom service (e.g. retail) with **Azure Service Bus** (or other MQ) | **Not tested yet** — intent is to reuse the **same** DEV Service Bus from the laptop via connection string / config in `application-local` (no local MQ). Similar idea to remote DB; wire-up and validation still TBD. |
 
 Targets custom services in `baas-devops-*` orgs (and similar), not OOTB product stacks.
 
@@ -94,5 +95,6 @@ Typical test flow: Identity → token-converter `/convert` → call local API wi
 ## Notes
 
 - **Type 4 gap:** if Core Bank is only reachable from the cluster, prefer a bank proxy on k8s (type 2) or keep that path in DEV until a tunnel/proxy solution exists.  
+- **Type 6 (MQ / Azure Service Bus):** not validated yet. Expected approach: point local profile at the **same** DEV Service Bus (connection string / namespace from env secrets — never commit). We have exercised remote/local **database** (type 5); MQ reuse from local still needs a proof run.  
 - Share with a colleague: they clone this repo (or this folder), run `./install.sh`, then use the prompt above in their service.  
 - Agent details live in `SKILL.md` (required for Cursor/Claude after install). Humans only need this README.
