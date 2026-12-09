@@ -18,7 +18,7 @@ description: >-
 `~/.cursor/skills/baas-local-remote-k8s` or `~/.claude/skills/baas-local-remote-k8s`
 after `./install.sh`).
 
-**Human install + prompts:** `README.md` (applicability), `HOW-TO-USE.md`, `PROMPT.md`.
+**Humans:** only [`README.md`](./README.md) (supported types, install, prompt).
 
 ## Goal
 
@@ -54,7 +54,12 @@ From the share zip (or this folder):
 # and symlinks ~/bin/baas-local-dev
 ```
 
-Canonical prompt to paste into Cursor **or** Claude: see **`PROMPT.md`**.
+Canonical prompt (also in README):
+
+```text
+Use the baas-local-remote-k8s skill to set up my service and run it locally
+against the DEV environment from my Kubernetes cluster.
+```
 
 ## When the user says (examples)
 
@@ -181,12 +186,9 @@ List commit-ready files (never `.local/` / `.state/` / secrets).
 - [ ] `start` (+ `db start` if needed) passes real checks
 - [ ] Service runs with `local` profile
 - [ ] No secrets committed
-- [ ] User has the pasteable prompt from `PROMPT.md` if sharing further
+- [ ] Point humans at `README.md` for install + prompt
 
 ## Extra references
 
-- `PROMPT.md` — copy-paste prompts for Cursor / Claude
-- `HOW-TO-USE.md` — install → setup → run → Postman
-- `SHARE-WITH-COLLEAGUE.md` — handoff package
-- `reference.md` — Maven/kube/troubleshoot
+- `README.md` — supported types, install, prompt (single human doc)
 - `examples/` — bootcamp (no DB) and mar (local MSSQL)

@@ -66,9 +66,9 @@ cat <<EOF
 
 Install complete (Cursor + Claude Code).
 
-Next — only this: open your BaaS service repo in Cursor or Claude and paste PROMPT.md
+Next: open your service repo and paste (see README.md):
 
-  cat ~/.claude/skills/baas-local-remote-k8s/PROMPT.md
+  Use the baas-local-remote-k8s skill to set up my service and run it locally
+  against the DEV environment from my Kubernetes cluster.
 
-The agent will add all files and run the service locally against remote DEV.
 EOF
