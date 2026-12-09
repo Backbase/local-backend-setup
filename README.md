@@ -2,7 +2,12 @@
 
 This repository has the required files for backend developers to create a basic local environment. Instructions on how to set up this environment are found under [development](development).
 
-## Quick start
+There are two approaches under [development](development):
+
+1. **[Docker Compose](development/docker-compose)** — full local platform  
+2. **[Remote Kubernetes DEV](development/remote-k8s)** — one custom service on the laptop + port-forward DEV cluster dependencies (skill + CLI; see applicability matrix in that README)
+
+## Quick start (Docker Compose)
 
 Set up a Docker local environment on your laptop by running these commands in the terminal:
 

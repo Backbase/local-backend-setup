@@ -1,0 +1,62 @@
+---
+
+## Run locally against __RUNTIME_LABEL__ DEV (remote Kubernetes)
+
+Instead of Docker Compose for the whole platform, run **only** this service on your laptop and port-forward remote DEV dependencies.
+
+### Prerequisites
+
+- Java + Maven with profile **`-P__MAVEN_PROFILE__`**
+- `kubectl`, `az`, `kubelogin`, `curl`, `yq`
+- Shared tooling: **baas-local-remote-k8s** skill (`baas-local-dev` on PATH)
+- Kubeconfig: `__KUBECONFIG__` (never overwrite the original)
+- Corporate proxy for AKS + Identity:
+
+```bash
+export http_proxy=http://webproxy.infra.backbase.cloud:8888
+export https_proxy=http://webproxy.infra.backbase.cloud:8888
+export no_proxy=localhost,127.0.0.1
+```
+
+### 1. Connect to DEV
+
+```bash
+az login --scope 6dae42f8-4368-4678-94ff-3960e28e3630/.default --use-device-code
+```
+
+### 2. Start port-forwards (+ JWT public keystore)
+
+```bash
+./local-remote-k8s/start-port-forwards.sh
+```
+
+Stop later:
+
+```bash
+./local-remote-k8s/stop-port-forwards.sh
+```
+
+Database (only if `local-remote-k8s/profile.yaml` has `database.mode: local|remote`):
+
+```bash
+baas-local-dev db start
+```
+
+### 3. Run Spring Boot with the `local` profile
+
+```bash
+./local-remote-k8s/run-local.sh
+```
+
+App listens on **http://127.0.0.1:8080**. Config: `src/main/resources/application-local.yaml`.
+
+### 4. Test with Postman
+
+Import:
+
+1. `postman/__SERVICE_NAME__-remote-k8s.postman_collection.json`
+2. `postman/__RUNTIME__-dev-local.postman_environment.json`
+
+Set `username` / `password`, then run folder **1. Auth** then **2. Call local service**.
+
+<!-- baas-local-remote-k8s:end -->

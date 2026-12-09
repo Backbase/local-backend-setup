@@ -1,0 +1,41 @@
+name: bootcamp-exchange-integration
+description: Exchange Integration against Bootcamp DEV (no local DB)
+mode: port-forward
+
+environment:
+  kubeconfig: ~/.kube/bootcamp/dev
+  http_proxy: http://webproxy.infra.backbase.cloud:8888
+  https_proxy: http://webproxy.infra.backbase.cloud:8888
+  namespace: backbase
+
+maven:
+  profile: baas-bootcamp
+  spring_profile: local
+
+jwt:
+  download_pub_keystore: true
+
+database:
+  mode: none
+
+services:
+  - name: access-control
+    remote_port: 8080
+    local_port: 18080
+  - name: token-converter
+    remote_port: 8080
+    local_port: 18081
+  - name: audit-service
+    remote_port: 8080
+    local_port: 18082
+  - name: edge
+    remote_port: 8080
+    local_port: 18083
+  - name: currency-converter   # deployed name for exchange-integration
+    remote_port: 8080
+    local_port: 18084
+
+identity:
+  base_url: https://identity.dev.bootcamp.azure.backbaseservices.com
+  realm: retail
+  client_id: bb-tooling-client

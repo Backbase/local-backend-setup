@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# baas-local-dev — run any BaaS Spring Boot service locally against remote DEV k8s
+set -euo pipefail
+
+# Resolve symlinks (e.g. ~/bin/baas-local-dev → skills/.../scripts/baas-local-dev)
+_SRC="${BASH_SOURCE[0]}"
+while [[ -L "$_SRC" ]]; do
+  _DIR="$(cd -- "$(dirname -- "$_SRC")" && pwd)"
+  _SRC="$(readlink "$_SRC")"
+  [[ "$_SRC" != /* ]] && _SRC="${_DIR}/${_SRC}"
+done
+ROOT="$(cd -- "$(dirname -- "$_SRC")" && pwd)"
+# shellcheck source=lib/common.sh
+source "${ROOT}/lib/common.sh"
+# shellcheck source=lib/portforward.sh
+source "${ROOT}/lib/portforward.sh"
+# shellcheck source=lib/db.sh
+source "${ROOT}/lib/db.sh"
+# shellcheck source=lib/init.sh
+source "${ROOT}/lib/init.sh"
+# shellcheck source=lib/doctor.sh
+source "${ROOT}/lib/doctor.sh"
+
+usage() {
+  cat <<'EOF'
+baas-local-dev — local Spring Boot + remote BaaS DEV Kubernetes dependencies
+
+Usage:
+  baas-local-dev doctor [--runtime …]   Auto-check prerequisites (kube, tools, Maven)
+  baas-local-dev detect                 Show which BaaS org/cluster this repo maps to
+  baas-local-dev init|setup [opts]  Scaffold full local-remote-k8s setup in the current service repo
+                                    (profile, scripts, application-local, Postman, README)
+  baas-local-dev start              Port-forward deps (+ download JWT pub keystore)
+  baas-local-dev stop               Stop managed port-forwards
+  baas-local-dev status             Show forward status
+  baas-local-dev check              Health-check forwards / profile checks
+  baas-local-dev db start|stop      Local compose DB or remote DB port-forward
+  baas-local-dev discover [filter]  List namespace services exposing 8080
+  baas-local-dev run                mvn spring-boot:run with profile=local
+  baas-local-dev help
+
+init options:
+  --runtime mar|bootcamp|<name>     Maps kubeconfig + default Maven profile
+  --maven-profile baas-mar|...      Override Maven -P profile
+  --db none|local|remote            Database mode (default none)
+  --db-engine mssql|mysql|postgres|oracle
+  --services svc1,svc2,...          Dependency k8s service names
+  --start-port 18080                First local port
+  --name profile-name
+
+Examples:
+  cd ~/workspace/Baas/baas-devops-bootcamp/exchange-integration
+  baas-local-dev init --runtime bootcamp --db none --services access-control,token-converter,edge,currency-converter
+  baas-local-dev start && baas-local-dev check && baas-local-dev run
+
+  cd ~/workspace/Baas/baas-devops-mar/arb-retail-ekyc
+  baas-local-dev init --runtime mar --db local --db-engine mssql \
+    --services access-control,token-converter,contentservices,mar-kyc-integration-service,remote-config
+EOF
+}
+
+cmd_discover() {
+  require_cmd jq
+  ensure_cluster
+  local filter="${1:-}"
+  log "Services in ${BAAS_NAMESPACE} (port 8080, excluding metrics-*):"
+  kubectl get svc -n "$BAAS_NAMESPACE" -o json --request-timeout=45s |
+    jq -r '
+      .items[]
+      | select(.metadata.name | (startswith("metrics-") | not))
+      | select(.metadata.name != "metric")
+      | .metadata.name as $n
+      | .spec.ports[]?
+      | select(.port == 8080)
+      | $n
+    ' | sort -u | while read -r svc; do
+      [[ -n "$filter" && "$svc" != *"$filter"* ]] && continue
+      printf '  %s\n' "$svc"
+    done
+}
+
+cmd_run() {
+  require_cmd mvn
+  local file root maven spring_profile keystore_dir pass_file jvm
+  file="$(profile_file)"
+  root="$(find_repo_root)"
+  maven="$(profile_field "$file" '.maven.profile' 'baas-bootcamp')"
+  spring_profile="$(profile_field "$file" '.maven.spring_profile' 'local')"
+  keystore_dir="${root}/local-remote-k8s/.local"
+  pass_file="${keystore_dir}/keystore_password.txt"
+
+  export SIG_SECRET_KEY="${SIG_SECRET_KEY:-JWTSecretKeyDontUseInProduction!}"
+  apply_proxy_env "$file"
+
+  jvm="-DSIG_SECRET_KEY=${SIG_SECRET_KEY}"
+  if [[ -f "${keystore_dir}/keystore_pub.p12" && -f "$pass_file" ]]; then
+    jvm+=" -Dexchange.local.keystore=file://${keystore_dir}/keystore_pub.p12"
+    jvm+=" -Dexchange.local.keystore-password=$(cat "$pass_file")"
+    # generic props many services can bind
+    jvm+=" -Dbaas.local.keystore=file://${keystore_dir}/keystore_pub.p12"
+    jvm+=" -Dbaas.local.keystore-password=$(cat "$pass_file")"
+  fi
+
+  log "Running: mvn spring-boot:run -P${maven} -Dspring-boot.run.profiles=${spring_profile}"
+  cd "$root"
+  exec mvn spring-boot:run -P"${maven}" \
+    -Dspring-boot.run.profiles="${spring_profile}" \
+    -Dspring-boot.run.jvmArguments="${jvm}"
+}
+
+main() {
+  require_cmd yq
+  local cmd="${1:-help}"
+  shift || true
+  case "$cmd" in
+    doctor|prereqs) cmd_doctor "$@" ;;
+    detect) cmd_detect "$@" ;;
+    init|setup) cmd_init "$@" ;;
+    start) start_forwards; run_checks || true ;;
+    stop) stop_forwards ;;
+    status) status_forwards ;;
+    check) run_checks ;;
+    db)
+      case "${1:-}" in
+        start) db_start ;;
+        stop) db_stop ;;
+        *) die "Usage: baas-local-dev db start|stop" ;;
+      esac
+      ;;
+    discover) cmd_discover "${1:-}" ;;
+    run) cmd_run ;;
+    help|-h|--help) usage ;;
+    *) usage; die "Unknown command: $cmd" ;;
+  esac
+}
+
+main "$@"

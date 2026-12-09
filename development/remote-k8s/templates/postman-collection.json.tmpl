@@ -1,0 +1,149 @@
+{
+  "info": {
+    "name": "__SERVICE_NAME__ — remote Kubernetes local",
+    "description": "Flow for local __SERVICE_NAME__ against __RUNTIME_LABEL__ DEV:\n1) Get OIDC token from Identity\n2) Convert to internal JWT via port-forwarded token-converter\n3) Call local service (health + placeholder API)\n\nPrerequisites: ./local-remote-k8s/start-port-forwards.sh and ./local-remote-k8s/run-local.sh.\nSet username/password in the Postman environment. Use corporate HTTP proxy for Identity if required.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Auth (Identity → Token Converter)",
+      "item": [
+        {
+          "name": "1. Get Keycloak / Identity token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('username') || !pm.environment.get('password')) {",
+                  "    throw new Error('Set username and password in the Postman environment first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.environment.set('access_token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" },
+                { "key": "client_id", "value": "{{keycloak_client_id}}" },
+                { "key": "grant_type", "value": "password" }
+              ]
+            },
+            "url": "{{identity_base_url}}/auth/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "2. Convert to Internal JWT",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('access_token')) {",
+                  "    throw new Error('Run step 1 first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const auth = pm.response.headers.get('Authorization')",
+                  "    || pm.response.headers.get('downstream-Authorization');",
+                  "pm.test('Got internal token', () => pm.expect(auth).to.be.ok);",
+                  "pm.environment.set('internal_user_jwt', auth.replace(/^Bearer\\s+/i, ''));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [ { "key": "token", "value": "{{access_token}}", "type": "string" } ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{token_converter_base_url}}/convert"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Call local service",
+      "item": [
+        {
+          "name": "Health — local app",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{local_service_base_url}}/actuator/health"
+          }
+        },
+        {
+          "name": "Sample secured call (edit path/body for your API)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('internal_user_jwt')) {",
+                  "    throw new Error('Run auth steps 1–2 first.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [ { "key": "token", "value": "{{internal_user_jwt}}", "type": "string" } ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{local_service_base_url}}/actuator/health"
+          }
+        },
+        {
+          "name": "Health — remote access-control (port-forward)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:__AC_PORT__/actuator/health"
+          }
+        },
+        {
+          "name": "Health — remote token-converter (port-forward)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://127.0.0.1:__TC_PORT__/actuator/health"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+name: <runtime>-<service>
+description: Local run against <runtime> DEV
+mode: port-forward   # or: route (OpenShift HTTPS)
+
+environment:
+  kubeconfig: ~/.kube/<runtime>/dev
+  http_proxy: http://webproxy.infra.backbase.cloud:8888
+  https_proxy: http://webproxy.infra.backbase.cloud:8888
+  namespace: backbase
+  use_azurecli_login: true
+
+maven:
+  profile: baas-<runtime>   # baas-mar | baas-bootcamp | ...
+  spring_profile: local
+
+jwt:
+  download_pub_keystore: true
+
+database:
+  mode: none                # none | local | remote
+  # engine: mssql           # when local/remote: mssql|mysql|postgres|oracle
+  # jdbc:
+  #   database: mydb
+  #   username: sa
+  #   password: MyPass@word
+  # remote:                 # when mode=remote and PF is possible
+  #   service: mssql
+  #   local_port: 1433
+  #   remote_port: 1433
+
+services:
+  - name: access-control
+    remote_port: 8080
+    local_port: 18080
+  - name: token-converter
+    remote_port: 8080
+    local_port: 18081
+  - name: edge
+    remote_port: 8080
+    local_port: 18082
+
+identity:
+  base_url: https://identity.dev.<runtime>.azure.backbaseservices.com
+  realm: retail
+  client_id: bb-tooling-client
+
+checks: []

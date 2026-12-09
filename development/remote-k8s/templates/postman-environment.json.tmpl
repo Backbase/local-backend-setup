@@ -1,0 +1,68 @@
+{
+  "id": "baas-local-remote-k8s-env",
+  "name": "__RUNTIME_LABEL__ DEV — local remote-k8s",
+  "values": [
+    {
+      "key": "identity_base_url",
+      "value": "__IDENTITY_BASE_URL__",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "realm",
+      "value": "retail",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "keycloak_client_id",
+      "value": "bb-tooling-client",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "username",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "token_converter_base_url",
+      "value": "http://127.0.0.1:__TC_PORT__",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "local_service_base_url",
+      "value": "http://127.0.0.1:8080",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "any",
+      "enabled": true
+    },
+    {
+      "key": "internal_user_jwt",
+      "value": "",
+      "type": "any",
+      "enabled": true
+    },
+    {
+      "key": "x_user_context",
+      "value": "",
+      "type": "any",
+      "enabled": true
+    }
+  ],
+  "_postman_variable_scope": "environment",
+  "_postman_exported_using": "baas-local-remote-k8s"
+}
