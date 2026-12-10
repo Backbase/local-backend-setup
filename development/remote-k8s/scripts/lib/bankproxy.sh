@@ -3,7 +3,8 @@ set -euo pipefail
 # shellcheck source=common.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
-DEFAULT_PROXY_IMAGE="${BAAS_BANK_PROXY_IMAGE:-nginx:1.27-alpine}"
+# Prefer Backbase shared ACR — many clusters Kyverno-block Docker Hub
+DEFAULT_PROXY_IMAGE="${BAAS_BANK_PROXY_IMAGE:-crbackbasesharedprd874.azurecr.io/network-multitool:0.2.0}"
 DEFAULT_PROXY_NAME="baas-local-bank-proxy"
 DEFAULT_LOCAL_PORT="18443"
 
