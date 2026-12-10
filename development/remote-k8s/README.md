@@ -21,6 +21,85 @@ Targets custom services in `baas-devops-*` orgs (and similar), not OOTB product 
 
 ---
 
+## How it works
+
+### Local service + remote DEV deps
+
+Your laptop runs **one** Spring Boot process with `spring.profiles.active=local`. Platform deps (Identity, token-converter, access-control, edge, …) stay in the DEV cluster; `kubectl port-forward` maps each Service to `127.0.0.1`. Spring Cloud simple discovery in `application-local` points those names at localhost ports.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Dev as Developer
+  participant CLI as baas-local-dev
+  participant PF as kubectl port-forward
+  participant App as Local Spring Boot<br/>(profile=local)
+  participant K8s as DEV cluster Services<br/>(Identity, token-converter, …)
+
+  Dev->>CLI: setup / doctor / detect org → kubeconfig
+  CLI-->>Dev: local-remote-k8s/ + application-local.yaml
+  Dev->>CLI: start (or start-port-forwards.sh)
+  CLI->>PF: forward each services[] entry
+  PF->>K8s: tunnel Service → 127.0.0.1:port
+  Dev->>App: run-local.sh (Maven / Boot)
+  App->>PF: HTTP to localhost (e.g. Identity, AC)
+  PF->>K8s: same request in-cluster
+  K8s-->>PF: response
+  PF-->>App: response
+```
+
+### Auth + call your local API (Postman)
+
+Typical client-api check: get a user token from Identity, convert it, then hit the service on your laptop.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Dev as Developer / Postman
+  participant Id as Identity<br/>(PF → DEV)
+  participant TC as token-converter<br/>(PF → DEV)
+  participant App as Local custom service<br/>:8080 (or similar)
+
+  Dev->>Id: password / auth → access token
+  Id-->>Dev: Identity JWT
+  Dev->>TC: POST /convert (Identity JWT)
+  TC-->>Dev: internal (service) JWT
+  Dev->>App: client-api request + Authorization Bearer
+  Note over App: App may call other PF'd<br/>BB deps on localhost
+  App-->>Dev: 200 / business response
+```
+
+### Bank API only reachable from the cluster (types 2 & 4)
+
+When the Core Bank / FX host is blocked from the laptop, traffic goes: **local app → port-forward → in-cluster reverse-proxy → bank**.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Dev as Developer
+  participant CLI as baas-local-dev
+  participant App as Local Spring Boot
+  participant PF as kubectl port-forward<br/>:18443
+  participant Proxy as nginx bank-proxy Pod<br/>(hostAliases / CA)
+  participant Bank as Core Bank / FX API
+
+  Dev->>CLI: bank-proxy apply (or start with mode=ephemeral)
+  CLI->>Proxy: Deploy Service + nginx ConfigMap in DEV ns
+  Dev->>CLI: bank-proxy forward
+  CLI->>PF: Service → 127.0.0.1:18443
+  Note over App: exchange.api.url =<br/>http://127.0.0.1:18443/...
+  App->>PF: HTTPS/HTTP to bank path
+  PF->>Proxy: forward to proxy Service
+  Proxy->>Bank: reverse-proxy (cluster DNS / allow-list)
+  Bank-->>Proxy: response
+  Proxy-->>PF: response
+  PF-->>App: response
+```
+
+Type **3** skips the proxy: the app calls the bank URL directly (VPN). Type **2** port-forwards an **existing** env `bank-api-proxy` instead of deploying ephemeral nginx.
+
+---
+
 ## Install the skill (once)
 
 ```bash
@@ -94,7 +173,7 @@ Typical test flow: Identity → token-converter `/convert` → call local API wi
 
 ## Bank API via in-cluster proxy (types 2 & 4)
 
-Your laptop often **cannot** open the Core Bank URL. A pod in DEV **can** (private DNS / IP allow-list / mTLS). Pattern:
+Your laptop often **cannot** open the Core Bank URL. A pod in DEV **can** (private DNS / IP allow-list / mTLS). Sequence diagram: [Bank API only reachable from the cluster](#bank-api-only-reachable-from-the-cluster-types-2--4). Pattern:
 
 ```text
 local Spring Boot  →  kubectl port-forward  →  proxy Pod/Service in DEV  →  Bank API
