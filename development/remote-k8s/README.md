@@ -139,9 +139,9 @@ baas-local-dev bank-proxy stop      # stop PF only
 baas-local-dev bank-proxy delete    # remove Deployment/Service/ConfigMap
 ```
 
-**Bootcamp demo (exchange-integration):** even though `exchangerate-api.com` is reachable from the laptop, you can still put it behind this proxy to practice the type‑4 path — set `upstream_url: https://v6.exchangerate-api.com` and `exchange.api.url: http://127.0.0.1:18443/v6/{apiKey}/pair/{from}/{to}`.
+**Bootcamp demo (exchange-integration):** profile already has `bank_proxy.mode=ephemeral` for FX. `baas-local-dev start` applies the proxy and port-forwards `:18443`; `application-local.yaml` points `exchange.api.url` at `http://127.0.0.1:18443/v6/...`.
 
-Override image if the cluster cannot pull Docker Hub: `BAAS_BANK_PROXY_IMAGE=...` (default `nginx:1.27-alpine`).
+Default image is Backbase shared ACR **`network-multitool`** (includes nginx; Docker Hub is often Kyverno-blocked). Override with `BAAS_BANK_PROXY_IMAGE=...` if needed.
 
 ---
 

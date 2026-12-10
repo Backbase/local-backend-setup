@@ -205,18 +205,56 @@ bank_proxy_forward() {
     return 0
   fi
 
-  nohup kubectl port-forward --address 127.0.0.1 -n "$BAAS_NAMESPACE" \
+  # Keep KUBECONFIG/proxy in the child env (needed after ensure_cluster)
+  nohup env \
+    KUBECONFIG="${KUBECONFIG}" \
+    http_proxy="${http_proxy:-}" https_proxy="${https_proxy:-}" \
+    no_proxy="${no_proxy:-localhost,127.0.0.1}" \
+    kubectl port-forward --address 127.0.0.1 -n "$BAAS_NAMESPACE" \
     "svc/${name}" "${lport}:8080" \
     >"${log_dir}/bank-proxy-${name}.log" 2>&1 </dev/null &
   echo $! > "$pid_file"
-  disown $! 2>/dev/null || true
-  sleep 0.4
-  if kill -0 "$(cat "$pid_file")" 2>/dev/null; then
-    log "Port-forward: http://127.0.0.1:${lport} → svc/${name}:8080 (PID $(cat "$pid_file"))"
-    log "Health: curl -sS http://127.0.0.1:${lport}/healthz"
+  disown "$(cat "$pid_file")" 2>/dev/null || true
+
+  local i code="000"
+  for i in $(seq 1 20); do
+    if ! kill -0 "$(cat "$pid_file")" 2>/dev/null; then
+      die "Port-forward process exited — see ${log_dir}/bank-proxy-${name}.log"
+    fi
+    code="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+      curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 1 --max-time 2 \
+      "http://127.0.0.1:${lport}/healthz" 2>/dev/null || echo 000)"
+    [[ "$code" == "200" ]] && break
+    sleep 0.5
+  done
+  if [[ "$code" == "200" ]]; then
+    log "Port-forward: http://127.0.0.1:${lport} → svc/${name}:8080 (PID $(cat "$pid_file")) healthz=200"
   else
-    die "Port-forward failed — see ${log_dir}/bank-proxy-${name}.log"
+    warn "Port-forward started (PID $(cat "$pid_file")) but healthz not ready yet (HTTP ${code}). See ${log_dir}/bank-proxy-${name}.log"
   fi
+}
+
+# Called from start when profile has bank_proxy.mode=ephemeral|existing
+bank_proxy_on_start() {
+  local mode
+  mode="$(bank_proxy_mode)"
+  case "$mode" in
+    ephemeral)
+      # Apply if Service missing; always ensure forward
+      if ! kubectl get svc "$(profile_field "$(profile_file)" '.bank_proxy.ephemeral.name' "$DEFAULT_PROXY_NAME")" \
+        -n "${BAAS_NAMESPACE}" --request-timeout=15s >/dev/null 2>&1; then
+        bank_proxy_apply
+      else
+        log "Ephemeral bank proxy Service already present."
+      fi
+      bank_proxy_forward
+      ;;
+    existing)
+      bank_proxy_forward
+      ;;
+    none|"") ;;
+    *) warn "Unknown bank_proxy.mode=${mode} — skip" ;;
+  esac
 }
 
 bank_proxy_stop_forward() {

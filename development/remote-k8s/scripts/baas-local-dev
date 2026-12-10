@@ -119,8 +119,15 @@ main() {
     doctor|prereqs) cmd_doctor "$@" ;;
     detect) cmd_detect "$@" ;;
     init|setup) cmd_init "$@" ;;
-    start) start_forwards; run_checks || true ;;
-    stop) stop_forwards ;;
+    start)
+      start_forwards
+      bank_proxy_on_start || true
+      run_checks || true
+      ;;
+    stop)
+      bank_proxy_stop_forward || true
+      stop_forwards
+      ;;
     status) status_forwards ;;
     check) run_checks ;;
     db)
