@@ -20,6 +20,8 @@ source "${ROOT}/lib/db.sh"
 source "${ROOT}/lib/init.sh"
 # shellcheck source=lib/doctor.sh
 source "${ROOT}/lib/doctor.sh"
+# shellcheck source=lib/bankproxy.sh
+source "${ROOT}/lib/bankproxy.sh"
 
 usage() {
   cat <<'EOF'
@@ -35,6 +37,7 @@ Usage:
   baas-local-dev status             Show forward status
   baas-local-dev check              Health-check forwards / profile checks
   baas-local-dev db start|stop      Local compose DB or remote DB port-forward
+  baas-local-dev bank-proxy …       Ephemeral/existing bank egress proxy (see bank-proxy help)
   baas-local-dev discover [filter]  List namespace services exposing 8080
   baas-local-dev run                mvn spring-boot:run with profile=local
   baas-local-dev help
@@ -127,6 +130,7 @@ main() {
         *) die "Usage: baas-local-dev db start|stop" ;;
       esac
       ;;
+    bank-proxy) cmd_bank_proxy "$@" ;;
     discover) cmd_discover "${1:-}" ;;
     run) cmd_run ;;
     help|-h|--help) usage ;;

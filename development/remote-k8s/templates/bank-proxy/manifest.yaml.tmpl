@@ -1,0 +1,93 @@
+# Ephemeral bank egress proxy for local-remote-k8s (managed by baas-local-dev).
+# Do NOT use network-multitool for this — that image is for connectivity checks only.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: __PROXY_NAME__-nginx
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: __PROXY_NAME__
+    app.kubernetes.io/managed-by: baas-local-dev
+    app.kubernetes.io/component: bank-egress-proxy
+data:
+  nginx.conf: |
+__NGINX_CONF_INDENTED__
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: __PROXY_NAME__
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: __PROXY_NAME__
+    app.kubernetes.io/managed-by: baas-local-dev
+    app.kubernetes.io/component: bank-egress-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: __PROXY_NAME__
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: __PROXY_NAME__
+        app.kubernetes.io/managed-by: baas-local-dev
+        app.kubernetes.io/component: bank-egress-proxy
+      annotations:
+        sidecar.istio.io/inject: "false"
+    spec:
+__HOST_ALIASES_BLOCK__
+      containers:
+        - name: nginx
+          image: __PROXY_IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+__CA_VOLUME_MOUNT__
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: __PROXY_NAME__-nginx
+__CA_VOLUME__
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: __PROXY_NAME__
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: __PROXY_NAME__
+    app.kubernetes.io/managed-by: baas-local-dev
+    app.kubernetes.io/component: bank-egress-proxy
+spec:
+  selector:
+    app.kubernetes.io/name: __PROXY_NAME__
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

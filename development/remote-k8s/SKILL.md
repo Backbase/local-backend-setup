@@ -157,6 +157,12 @@ export no_proxy=localhost,127.0.0.1
 
 baas-local-dev start          # or ./local-remote-k8s/start-port-forwards.sh
 baas-local-dev db start       # if database.mode is local|remote
+# If bank API is only reachable from the cluster (or proving that pattern):
+#   baas-local-dev bank-proxy inspect <working-integration-pod>
+#   configure profile bank_proxy.mode=ephemeral (+ hostAliases / CA)
+#   baas-local-dev bank-proxy apply && baas-local-dev bank-proxy forward
+#   point application-local bank URL at http://127.0.0.1:<local_port>/...
+# Do NOT use network-multitool as an HTTP proxy — connectivity check only.
 baas-local-dev check
 baas-local-dev run            # or ./local-remote-k8s/run-local.sh (long-running OK in background)
 ```
@@ -175,6 +181,14 @@ List commit-ready files (never `.local/` / `.state/` / secrets).
 | `none` | No persistence | Skip compose / DB PF |
 | `local` | MAR-style laptop DB | Compose + datasource in `application-local.yaml` |
 | `remote` | Env DB | PF and/or JDBC from env; never commit secrets |
+
+## Bank egress proxy
+
+| `bank_proxy.mode` | What |
+|---|---|
+| `none` | App calls bank/FX URL directly from laptop (type 3) |
+| `existing` | Port-forward env `bank-api-proxy` (type 2) |
+| `ephemeral` | Deploy nginx reverse-proxy in DEV with upstream + `hostAliases` / CA, then PF (type 4) |
 
 ## On-prem (e.g. Bank Muscat)
 

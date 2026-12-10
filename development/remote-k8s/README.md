@@ -11,9 +11,9 @@ Reference service: [baas-devops-bootcamp/exchange-integration](https://github.co
 | # | Service type | Status |
 |---|---|---|
 | 1 | OOTB product services | **Out of scope** — use Docker Compose or deployed DEV |
-| 2 | Custom integration via **bank-api-proxy** (or similar) on k8s — no direct Core Bank from the app | **Tested** — port-forward the proxy like any other dep |
+| 2 | Custom integration via **bank-api-proxy** (or similar) already on k8s — app does not call Core Bank directly | **Tested** — port-forward that Service like any other dep |
 | 3 | Custom integration with **direct Core Bank API**, reachable from the laptop (e.g. Backbase VPN) | **Tested** — only BB platform deps need port-forward |
-| 4 | Custom integration with **direct Core Bank API**, reachable **only from k8s** (not from laptop) | **Not solved yet** — needs an in-cluster proxy/tunnel pattern |
+| 4 | Custom integration with **direct Core Bank API**, reachable **only from the cluster** (not from laptop) | **Pattern added** — ephemeral **nginx reverse-proxy** in the namespace (same `hostAliases` / CA as a working integration pod), then port-forward; point local bank URL at `http://127.0.0.1:<port>`. Prove on Bootcamp FX API even though it is also reachable directly. |
 | 5 | Custom service with a **database** (e.g. retail onboarding) — local Liquibase DB or remote env DB | **Tested** — `--db local` or `--db remote` |
 | 6 | Custom integration / custom service (e.g. retail) with **Azure Service Bus** (or other MQ) | **Not tested yet** — intent is to reuse the **same** DEV Service Bus from the laptop via connection string / config in `application-local` (no local MQ). Similar idea to remote DB; wire-up and validation still TBD. |
 
@@ -92,9 +92,61 @@ Typical test flow: Identity → token-converter `/convert` → call local API wi
 
 ---
 
+## Bank API via in-cluster proxy (types 2 & 4)
+
+Your laptop often **cannot** open the Core Bank URL. A pod in DEV **can** (private DNS / IP allow-list / mTLS). Pattern:
+
+```text
+local Spring Boot  →  kubectl port-forward  →  proxy Pod/Service in DEV  →  Bank API
+```
+
+**Do not use `network-multitool` as the proxy.** That image is for interactive checks (`curl`, `dig`, `hostAliases` experiments). It does not reverse-proxy HTTP for your app.
+
+| Approach | When |
+|---|---|
+| **existing** | Env already has `bank-api-proxy` (or similar) — add it to `services[]` or `bank_proxy.existing` and port-forward |
+| **ephemeral** | No shared proxy — deploy a short-lived **nginx** reverse-proxy with the same `hostAliases` / CA as a working integration pod |
+
+### Inspect a working integration pod (copy DNS / certs)
+
+```bash
+baas-local-dev bank-proxy inspect <integration-pod-name>
+```
+
+Copy `hostAliases` (and CA secret name if present) into `local-remote-k8s/profile.yaml`.
+
+### Ephemeral proxy + port-forward
+
+In `profile.yaml`:
+
+```yaml
+bank_proxy:
+  mode: ephemeral
+  ephemeral:
+    name: baas-local-bank-proxy
+    upstream_url: https://evtest-currencies-impl.api.ghanabank.co.uk
+    local_port: 18443
+    host_aliases:
+      - ip: 172.123.224.13
+        hostname: evtest-currencies-impl.api.ghanabank.co.uk
+```
+
+```bash
+baas-local-dev bank-proxy apply
+baas-local-dev bank-proxy forward
+# Point application-local bank/FX URL at http://127.0.0.1:18443/...
+baas-local-dev bank-proxy stop      # stop PF only
+baas-local-dev bank-proxy delete    # remove Deployment/Service/ConfigMap
+```
+
+**Bootcamp demo (exchange-integration):** even though `exchangerate-api.com` is reachable from the laptop, you can still put it behind this proxy to practice the type‑4 path — set `upstream_url: https://v6.exchangerate-api.com` and `exchange.api.url: http://127.0.0.1:18443/v6/{apiKey}/pair/{from}/{to}`.
+
+Override image if the cluster cannot pull Docker Hub: `BAAS_BANK_PROXY_IMAGE=...` (default `nginx:1.27-alpine`).
+
+---
+
 ## Notes
 
-- **Type 4 gap:** if Core Bank is only reachable from the cluster, prefer a bank proxy on k8s (type 2) or keep that path in DEV until a tunnel/proxy solution exists.  
-- **Type 6 (MQ / Azure Service Bus):** not validated yet. Expected approach: point local profile at the **same** DEV Service Bus (connection string / namespace from env secrets — never commit). We have exercised remote/local **database** (type 5); MQ reuse from local still needs a proof run.  
+- **Type 6 (MQ / Azure Service Bus):** not validated yet. Expected approach: point local profile at the **same** DEV Service Bus (connection string / namespace from env secrets — never commit). DB (type 5) is tested; MQ still needs a proof run.  
 - Share with a colleague: they clone this repo (or this folder), run `./install.sh`, then use the prompt above in their service.  
 - Agent details live in `SKILL.md` (required for Cursor/Claude after install). Humans only need this README.

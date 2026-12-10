@@ -28,6 +28,24 @@ database:
   #   local_port: 1433
   #   remote_port: 1433
 
+# Bank / external API egress (when laptop cannot reach the bank, or you want to
+# simulate that pattern). network-multitool is for connectivity checks only.
+# bank_proxy:
+#   mode: none              # none | existing | ephemeral
+#   existing:               # already deployed bank-api-proxy (or similar) on DEV
+#     service: bank-api-proxy
+#     local_port: 18443
+#   ephemeral:              # temporary nginx reverse-proxy in the cluster
+#     name: baas-local-bank-proxy
+#     upstream_url: https://bank.example.com
+#     local_port: 18443
+#     host_aliases:         # copy from a working integration pod (inspect)
+#       - ip: 172.123.224.13
+#         hostname: bank.example.com
+#     # tls:
+#     #   verify: on
+#     #   ca_secret: my-bank-ca   # secret key ca.crt
+
 services:
   - name: access-control
     remote_port: 8080
